@@ -64,6 +64,8 @@ export interface Field {
   optional?: boolean
   placeholder?: string
   identity?: boolean
+  secret?: boolean
+  aliases?: readonly string[]
 }
 export interface Definition {
   id: string

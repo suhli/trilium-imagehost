@@ -18,7 +18,7 @@
 - **图片库（Gallery）与链接复制**：支持网格/列表视图切换、弹窗预览及完整元数据查看、文件名搜索、按实例筛选、时间排序、分页、浏览远程图片、单选/全选本页、批量复制（默认直链 **URL**，另支持 **Markdown**、**HTML**、**BBCode**）。删除时明确区分「仅删除本地历史」与「同时删除远程图片及历史」（需二次确认，远程删除失败时保留本地记录并提示错误）。
 - **通用用量展示（Usage）**：基于 `UsageMetric` 通用模型按需查询并动态渲染用量卡片、进度条和剩余额度（公共层不硬编码计费单位），用量接口异常不影响正常上传。
 - **原生体验与隔离**：使用 Shadow DOM 隔离样式，自动适配 Trilium 明暗主题与移动端布局，内置简体中文与英文双语界面（默认跟随页面/浏览器语言，可在设置中手动切换）。
-- **安全凭证管理**：API Secret 仅在 Trilium 后端进程通过环境变量 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` 读取，不会出现在前端构建产物、普通同步笔记、上传历史、浏览器存储或错误日志中。
+- **灵活的标签与凭证配置**：支持在 `Data/Settings`（或 `ImageHost` 根笔记）上通过 Trilium 标签（`#provider`、`#cloud`、`#apiKey`、`#apiSecret`、`#folder`、`#credential`）集中配置并与 Settings 界面双向同步；优先读取 `#apiSecret` 标签，未设置时兼容 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` 环境变量回退。后端不会把 Secret 明文返回给前端页面或写入历史记录。
 
 ## 支持的 Trilium 版本
 
@@ -86,30 +86,32 @@ ImageHost
 ## Cloudinary 免费账号配置
 
 1. 前往 [cloudinary.com](https://cloudinary.com/) 注册免费账号。
-2. 登录 Cloudinary 控制台，进入 **Dashboard / Programmable Media → API Keys** 页面，获取：
-   - **Cloud Name**（云名称，例如 `my-cloud`）
-   - **API Key**（纯数字字符串）
-   - **API Secret**（密钥，请妥善保管，**切勿**明文写入 Trilium 笔记）
-3. 按照下一节方法在 Trilium 后端运行环境中配置 API Secret 环境变量。
-4. 在 Trilium 中打开 **ImageHost → Dashboard → 设置（Settings）→ 添加实例**：
-   - **实例名称**：例如 `个人 Cloudinary`
-   - **服务商**：`Cloudinary`
-   - **Cloud 名称**：填入你的 Cloud Name
-   - **API Key**：填入你的 API Key
-   - **凭证别名**：例如 `PERSONAL`（仅允许大写字母、数字、下划线，对应环境变量 `TRILIUM_IMAGEHOST_SECRET_PERSONAL`）
-   - **上传目录**（可选）：例如 `trilium/images`
-5. 点击 **保存实例**，随后点击 **凭证状态**（确认当前后端已读取到凭证）与 **测试连接**（调用 Cloudinary `ping` 接口验证鉴权）。
+2. 登录 Cloudinary 控制台，进入 **Dashboard / Programmable Media → API Keys** 页面，获取 **Cloud Name**、**API Key** 与 **API Secret**。
+3. 使用以下**任意一种方式**完成配置（两种方式**双向同步**）：
+   - **方式 A：直接在 Trilium 笔记属性栏添加 `#标签`（最快）**
+     在 **`ImageHost → Data → Settings`**（推荐，升级时自动保留）或 **`ImageHost`** 根笔记的属性栏中添加：
+     ```text
+     #provider=cloudinary #cloud=你的CloudName #apiKey=你的APIKey #apiSecret=你的APISecret #folder=trilium/images
+     ```
+     *（读取时同样兼容 `#cloudName` 和 `#key` 别名；`#folder` 与 `#instanceName` 为可选项。）*
+   - **方式 B：在插件 Settings 界面填表单**
+     打开 **ImageHost → Dashboard → 设置（Settings）→ 添加实例**，填入 Cloud 名称、API Key 与 API Secret（或留空 API Secret 并填凭证别名改走环境变量），点击 **保存实例**。主实例会自动把 `#provider`、`#cloud`、`#apiKey`、`#apiSecret`、`#folder`、`#credential` 同步写入 `Data/Settings` 笔记标签。
+4. 点击 **凭证状态（Credential）** 确认显示「凭证已配置」，再点 **测试连接（Test）** 验证 Cloudinary `ping` 接口。
 
 ## API 凭证配置方法
 
-后端通过统一的环境变量命名规则读取凭证：
+后端按以下优先级解析 API Secret（且**绝不**将 Secret 值返回给前端 DOM 或上传历史）：
+
+1. **优先读取笔记标签 `#apiSecret=<密钥>`**：挂在 `Data/Settings`（或 `ImageHost` 根笔记，以及 `Data/Instances` 下的额外实例子笔记）上，随 Trilium 同步自动生效，免配环境变量。
+   > **安全提示**：普通 Trilium 笔记的标签会保存在 Trilium 同步数据库中。如果希望密钥完全不进入同步笔记库，可不写 `#apiSecret`，改用下方的环境变量方案。
+2. **回退读取后端环境变量 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>`**：未设置 `#apiSecret` 且配置了 `#credential=<ALIAS>` 时自动回退：
 
 ```text
 TRILIUM_IMAGEHOST_SECRET_<ALIAS>
 ```
 
 - `<ALIAS>` 须满足 `^[A-Z][A-Z0-9_]{0,39}$`（例如别名为 `PERSONAL` 时，后端读取 `TRILIUM_IMAGEHOST_SECRET_PERSONAL`；备用账号可设为 `BACKUP`，对应 `TRILIUM_IMAGEHOST_SECRET_BACKUP`）。
-- **桌面端与服务端拥有独立的后端运行环境**：如果你同时使用 Trilium 桌面端与自建 Trilium 服务端并通过同步互通，需要在**两边各自的运行环境**中都配置对应的环境变量。
+- **桌面端与服务端拥有独立的后端运行环境**：若不使用 `#apiSecret` 标签而改用环境变量，需在桌面端与服务端**两边各自的运行环境**中分别配置对应的环境变量。
 
 ### Docker 环境变量配置示例
 
@@ -268,8 +270,7 @@ export function exampleProvider(call: Bridge): ImageHostProvider {
 ## 已知限制
 
 - **v0.1.0 仅内置 Cloudinary**：第一期仅实现了 Cloudinary Provider，其他图床可按上述指南扩展。
-- **凭证仅支持环境变量读取**：出于安全考虑，第一期不支持在 UI 中输入或将 API Secret 保存至同步笔记。
-- **桌面端与服务端需分别配置凭证**：由于两者运行在不同后端进程中，需各自配置 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>`。
+- **标签 `#apiSecret` 与环境变量权衡**：在普通 Trilium 笔记上配置 `#apiSecret` 会随笔记库同步（后端不会回传给前端页面）；如需严格避免密钥落盘到同步库，请留空 `#apiSecret` 并改用 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` 环境变量（桌面端与服务端需分别配置）。
 - **前端 SHA-256 去重依赖安全上下文**：浏览器 `crypto.subtle.digest` 仅在 HTTPS、`localhost` 或 Trilium 桌面端（`trilium-app://`）下可用；纯 HTTP 局域网部署的 Web 端如需使用去重请启用 HTTPS，否则关闭去重选项。
 - **ZIP 导入不支持自动原地升级**：受限于 Trilium v0.108.0 导入时重映射笔记 ID 的机制，升级需按上述步骤重新关联原 `Data` 子树。
 - **默认禁止 SVG 上传**：由于 SVG 可能包含可执行脚本，当前默认拦截 SVG 文件。

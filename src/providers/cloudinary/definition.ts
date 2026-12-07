@@ -1,16 +1,18 @@
 import type { Config, Definition, Field, UsageMetric, Asset } from "../../core/models"
 const fields: Field[] = [
-  { key: "cloud", label: ["Cloud name","Cloud 名称"], pattern: "[a-zA-Z0-9_-]{1,100}", identity: true },
-  { key: "key", label: ["API key","API Key"], pattern: "[0-9]{4,32}" },
-  { key: "credential", label: ["Credential alias","凭证别名"], pattern: "[A-Z][A-Z0-9_]{0,39}", placeholder: "PERSONAL" },
+  { key: "cloud", label: ["Cloud name","Cloud 名称"], pattern: "[a-zA-Z0-9_-]{1,100}", identity: true, aliases: ["cloudName"] },
+  { key: "apiKey", label: ["API key","API Key"], pattern: "[0-9]{4,32}", aliases: ["key"] },
+  { key: "apiSecret", label: ["API secret","API Secret"], pattern: "[^\\r\\n]{0,200}", optional: true, secret: true, placeholder: "Stored in #apiSecret (optional if env set)" },
+  { key: "credential", label: ["Credential alias (env fallback)","凭证别名（环境变量回退）"], pattern: "(?:[A-Z][A-Z0-9_]{0,39})?", optional: true, placeholder: "PERSONAL" },
   { key: "folder", label: ["Upload folder","上传目录"], pattern: "(?:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)?", optional: true }
 ]
 export const definition: Definition = {
   id: "cloudinary", name: "Cloudinary", fields,
   capabilities: { upload: true, delete: true, list: true, usage: true, uploadProgress: true, cancellation: true },
   validate(cfg: Config) {
-    if (!cfg || Object.keys(cfg).some(k => !fields.some(f => f.key === k))) throw Error("Invalid configuration fields")
-    for (const f of fields) {
+    const publicFields = fields.filter(f => !f.secret)
+    if (!cfg || Object.keys(cfg).some(k => !publicFields.some(f => f.key === k))) throw Error("Invalid configuration fields")
+    for (const f of publicFields) {
       const v = cfg[f.key] ?? ""
       if (typeof v !== "string" || v.length > 180 || !new RegExp("^(?:" + f.pattern + ")$").test(v)) throw Error("Invalid " + f.label[0])
     }

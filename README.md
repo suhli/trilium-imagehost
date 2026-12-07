@@ -18,7 +18,7 @@
 - **Gallery & link copy**: Grid and list views, image preview modal with full metadata, filename search, instance filter, chronological sorting, pagination, single/multi-select, batch copy in **URL** (default), **Markdown**, **HTML**, or **BBCode**, local-only history removal, and confirmed remote + history deletion.
 - **Dynamic usage dashboard**: On-demand account usage cards and progress bars driven by a generic `UsageMetric` model (no hardcoded billing units in shared code).
 - **Embedded Trilium UI**: Shadow DOM style isolation, automatic light/dark theme integration with Trilium CSS variables, responsive mobile layout, and English / Simplified Chinese UI (`auto` / `en` / `zh`).
-- **Security-first credentials**: API secrets are read exclusively on the Trilium backend from environment variables (`TRILIUM_IMAGEHOST_SECRET_<ALIAS>`) and never appear in frontend bundles, notes, history, or browser storage.
+- **Flexible credential storage**: Supports two-way Trilium hashtag (`#label`) configuration on `Data/Settings` (or `ImageHost` root)—including `#provider`, `#cloud`, `#apiKey`, `#apiSecret`, `#folder`, and `#credential`—with `#apiSecret` taking priority and `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` environment variables as fallback. Secrets are never returned to the frontend DOM or uploaded history.
 
 ## Supported Trilium Version
 
@@ -87,23 +87,25 @@ TriliumNext v0.108.0 **disables backend scripting by default** for security. Tri
 
 1. Create a free account at [cloudinary.com](https://cloudinary.com/).
 2. Open the **Dashboard / Programmable Media → API Keys** page in the Cloudinary Console.
-3. Note your:
-   - **Cloud Name** (e.g., `my-cloud`)
-   - **API Key** (numeric string)
-   - **API Secret** (keep private; do **not** put this into Trilium notes)
-4. Configure the API Secret in your Trilium backend environment (see below).
-5. In Trilium ImageHost → **Settings → Add instance**:
-   - **Instance name**: e.g., `Personal Cloudinary`
-   - **Provider**: `Cloudinary`
-   - **Cloud name**: your Cloud Name
-   - **API key**: your API Key
-   - **Credential alias**: e.g., `PERSONAL` (uppercase letters, digits, underscores; corresponds to `TRILIUM_IMAGEHOST_SECRET_PERSONAL`)
-   - **Upload folder** *(optional)*: e.g., `trilium/images`
-6. Click **Save instance**, then click **Credential** (should report configured) and **Test** (calls Cloudinary `ping` API).
+3. Note your **Cloud Name**, **API Key**, and **API Secret**.
+4. Configure ImageHost using **either** method (both sync two-way):
+   - **Option A — Trilium Hashtags (`#label`, recommended for quick setup)**:
+     Add the following labels to **`ImageHost → Data → Settings`** (recommended, automatically preserved on upgrades) or directly to the **`ImageHost`** root note:
+     ```text
+     #provider=cloudinary #cloud=your_cloud_name #apiKey=your_api_key #apiSecret=your_api_secret #folder=trilium/images
+     ```
+     *(Aliases `#cloudName` and `#key` are also recognized on read; `#folder` and `#instanceName` are optional.)*
+   - **Option B — Settings UI**:
+     Open **ImageHost → Dashboard → Settings → Add instance**, fill in Cloud name, API key, and API secret (or leave API secret blank and specify a Credential alias for env fallback), then click **Save instance**. The primary instance automatically writes `#provider`, `#cloud`, `#apiKey`, `#apiSecret`, `#folder`, and `#credential` labels onto `Data/Settings`.
+5. Click **Credential** (should report configured) and **Test** (calls Cloudinary `ping` API).
 
 ## Credential Configuration
 
-ImageHost resolves secrets on the **backend process** using the naming convention:
+ImageHost resolves the API Secret on the **Trilium backend** in the following priority order (never exposing the secret value back to the frontend):
+
+1. **Note hashtag `#apiSecret=<secret>`** on `Data/Settings` (or `ImageHost` root, or the corresponding child note under `Data/Instances`). Convenient and synced automatically across Trilium devices.
+   > **Security note**: Labels on standard Trilium notes are stored in your Trilium database and synced across clients. If you prefer keeping API Secrets out of your synced note database, omit `#apiSecret` and use environment variables below.
+2. **Environment variable fallback** `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` when `#apiSecret` is omitted and `#credential=<ALIAS>` is set:
 
 ```text
 TRILIUM_IMAGEHOST_SECRET_<ALIAS>
@@ -111,7 +113,7 @@ TRILIUM_IMAGEHOST_SECRET_<ALIAS>
 
 - `<ALIAS>` must match `^[A-Z][A-Z0-9_]{0,39}$` (for example, `PERSONAL` → `TRILIUM_IMAGEHOST_SECRET_PERSONAL`, `BACKUP` → `TRILIUM_IMAGEHOST_SECRET_BACKUP`).
 - Different instances can reference different aliases.
-- **Desktop and Server run separate backend environments**: if you use both Trilium Desktop and a self-hosted Trilium Server (synced together), configure the same `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` environment variable on **both** machines.
+- **Desktop and Server run separate backend environments**: when using environment variables (instead of `#apiSecret`), configure `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` on **both** machines.
 
 ### Docker / Self-Hosted Server Example
 
@@ -270,8 +272,7 @@ Any `UsageMetric[]` returned by the provider (`{ id, label, used, limit?, unit, 
 ## Known Limitations
 
 - **Single built-in provider in v0.1.0**: Only Cloudinary is implemented in the initial release; additional providers can be added via the Provider interface above.
-- **Environment-based secrets only**: v0.1.0 reads API secrets from backend environment variables (`TRILIUM_IMAGEHOST_SECRET_<ALIAS>`). Secrets cannot be entered in the UI (intentionally, to avoid storing plaintext or pseudo-encrypted secrets in synced notes).
-- **Separate desktop & server environments**: Credentials must be configured independently on each Trilium desktop or server host where you run uploads or management actions.
+- **Hashtag `#apiSecret` vs. environment variables**: Storing `#apiSecret` on a standard Trilium note syncs it with your Trilium database (the backend never sends it back to the browser). If you want secrets kept strictly outside your note database, omit `#apiSecret` and configure `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` on each Trilium desktop/server host instead.
 - **Browser SHA-256 deduplication context**: Client-side `crypto.subtle.digest` requires a secure context (`https://`, `localhost`, or Trilium Desktop's `trilium-app://`). On plain HTTP LAN deployments, disable deduplication or serve Trilium over HTTPS.
 - **No in-place ZIP upgrade**: Because Trilium v0.108.0 remaps note IDs on ZIP import, upgrading requires repointing `~imageHostData` to your existing `Data` subtree as documented above.
 - **SVG blocked by default**: SVG uploads are rejected for security because SVG files can embed active scripts.

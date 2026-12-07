@@ -31,7 +31,7 @@ export function cloudinary(call: Bridge): ImageHostProvider {
     parseResult: (i, raw) => parseAsset(i.config, raw, true),
     async upload(i,input) {
       const ticket = await call("sign",{ instanceId:i.id,id:input.id }) as Record<string,string>
-      if (!ticket || ticket.api_key !== i.config.key || !/^[a-f0-9]{64}$/.test(ticket.signature) ||
+      if (!ticket || ticket.api_key !== i.config.apiKey || !/^[a-f0-9]{64}$/.test(ticket.signature) ||
           !/^\d{10}$/.test(ticket.timestamp) || ticket.public_id !== [i.config.folder,input.id].filter(Boolean).join("/") ||
           Object.keys(ticket).sort().join(",") !== "allowed_formats,api_key,overwrite,public_id,signature,timestamp" ||
           ticket.overwrite !== "false" || ticket.allowed_formats !== "png,jpg,jpeg,webp,gif,avif,bmp")

@@ -1,5 +1,5 @@
 import type { Asset, Config, Instance, Page, Picture, Settings, UsageMetric } from "./models"
-export interface InstanceInput { id: string; name: string; providerId: string; config: Config; revision: number }
+export interface InstanceInput { id: string; name: string; providerId: string; config: Config; secrets?: Config; revision: number }
 export interface Query { search: string; instance: string; oldest: boolean; offset: number }
 export interface Actions {
   state: [null, { instances: Instance[]; settings: Settings }]
