@@ -2,23 +2,19 @@
 
 [English](./README.md)
 
-**Trilium ImageHost** 是一款面向 **TriliumNext** 的内嵌式通用图床管理工具。通过 Trilium Render Note 提供完整前端交互界面，通过 Backend Script 处理需要服务端参与的签名、凭证与管理逻辑，无需修改 Trilium 本体，也不需要额外部署独立服务。
+**Trilium ImageHost** 是一款面向 **TriliumNext** 的内嵌式通用图床管理工具。通过 Trilium Render Note 提供完整前端交互页面，通过 Backend Script 处理服务端签名、凭证、迁移与管理接口，无需修改 Trilium 本体，也不需要额外部署独立服务。
 
 ## 功能说明
 
-- **Provider 插件化架构**：严格分层（UI / Application / Core / Providers / Infrastructure），公共业务逻辑与界面不包含特定图床硬编码。第一期内置完整的 **Cloudinary** Provider。
-- **多实例管理**：区分 Provider 类型与 Provider Instance，支持创建、编辑、切换默认上传实例及归档（如区分个人账号与备用账号）。归档实例会保留既有历史记录的关联与远程删除所需凭证映射，不会静默丢失。
-- **多种上传输入方式**：
-  - 拖拽单张/多张图片，或拖拽整个文件夹递归扫描图片（自动忽略非图片文件）。
-  - `Ctrl+V` / `Command+V` 粘贴剪贴板图片及截图。
-  - 文件多选器与目录选择器（不支持 `webkitdirectory` 时自动降级为文件多选）。
-  - 支持 PNG、JPEG、WebP、GIF、AVIF、BMP（基于文件魔数检测内容，默认禁止可能包含主动脚本的 SVG）。
-- **上传队列**：支持可配置并发数（默认 `3`）、单文件及总体进度、任务取消、对网络错误/限流/5xx 等临时失败的有限次指数退避重试（认证失败/配置错误不盲目重试）、单项/批量重试失败项、清除已完成项，以及批次结束后统一自动复制（避免多任务竞争剪贴板）。
-- **可选图片预处理**：默认上传原图，不主动降质；可选开启上传前预览、图片压缩、最大边长限制、WebP 转换、质量调节以及基于 `实例 + 预处理配方 + SHA-256` 的内容去重。Canvas 转换会自动跳过 GIF、AVIF、APNG 和动画 WebP，避免破坏动图。
-- **图片库（Gallery）与链接复制**：支持网格/列表视图切换、弹窗预览及完整元数据查看、文件名搜索、按实例筛选、时间排序、分页、浏览远程图片、单选/全选本页、批量复制（默认直链 **URL**，另支持 **Markdown**、**HTML**、**BBCode**）。删除时明确区分「仅删除本地历史」与「同时删除远程图片及历史」（需二次确认，远程删除失败时保留本地记录并提示错误）。
-- **通用用量展示（Usage）**：基于 `UsageMetric` 通用模型按需查询并动态渲染用量卡片、进度条和剩余额度（公共层不硬编码计费单位），用量接口异常不影响正常上传。
-- **原生体验与隔离**：使用 Shadow DOM 隔离样式，自动适配 Trilium 明暗主题与移动端布局，内置简体中文与英文双语界面（默认跟随页面/浏览器语言，可在设置中手动切换）。
-- **灵活的标签与凭证配置**：支持在 `Data/Settings`（或 `ImageHost` 根笔记）上通过 Trilium 标签（`#provider`、`#cloud`、`#apiKey`、`#apiSecret`、`#folder`、`#credential`）集中配置并与 Settings 界面双向同步；优先读取 `#apiSecret` 标签，未设置时兼容 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` 环境变量回退。后端不会把 Secret 明文返回给前端页面或写入历史记录。
+- **Provider 插件化架构**：严格分层（UI / Application / Core / Providers / Infrastructure），公共层不包含特定图床硬编码，当前内置完整的 **Cloudinary** Provider。
+- **统一的 Label 单一数据源实例配置（v0.2.0）**：取消特殊 Primary Instance，所有图床实例统一为 `Data/Instances/<实例名>` 下的独立笔记。**笔记标题即实例名称**，**Trilium 原生标签（`#hashtag`）为唯一配置数据源**（`#imageHostId`、`#provider`、`#cloud`、`#apiKey`、`#apiSecret`、`#folder`、`#credential`），删除标签不会回退到 JSON 旧配置。
+- **账号身份保护与外部修改检测**：实例持久化绑定原始账号身份（如 `cloud`），手动篡改账号身份标签时自动拦截上传、去重与删图，防止跨账号混用历史或误删资源，同时允许同一账号正常轮换 API Key 和 API Secret。后端使用进程随机密钥 HMAC 指纹检测 Trilium 原生属性栏产生的外部修改，防止旧页面覆盖新配置，且绝不向前端暴露可猜测 Secret 的摘要。
+- **应用内升级向导、备份与回滚**：导入新版 Release ZIP 后自动检测已有安装（兼容 v0.1.0 与 v0.1.1），在事务中备份旧 Runtime 与元数据、原地更新旧安装 Runtime（保留原 Dashboard Note ID 与 Data 子树）并自动迁移数据至 Schema v2，支持一键回滚。
+- **手动版本检查**：在 **设置 → 版本信息与检查更新** 中通过 GitHub Releases API 检查最新稳定版（自动忽略草稿与预发布版本），展示更新日志与 Release ZIP 下载入口，网络失败不影响其他功能。
+- **上传队列与失败恢复**：支持可配置并发数（默认 `3`）、进度、取消、临时失败指数退避重试；当图片已上传至 Cloudinary 但客户端未收到响应时，由 Cloudinary Provider 自动通过管理 API 校验 `public_id`、`bytes`、`mime` 并恢复结果与本地历史，避免重复上传或错误复用冲突资源。
+- **多种上传输入与可选预处理**：支持拖拽文件/目录递归读取、`Ctrl/Cmd+V` 粘贴、文件与目录选择器、魔数格式识别（默认拦截 SVG）、可选压缩/最大边长/WebP/SHA-256 去重，并自动保护 GIF/AVIF/APNG/动态 WebP 动图。
+- **图片库与用量**：支持网格/列表切换、预览与元数据、搜索/筛选/排序/分页、浏览远程图片、多格式批量复制（URL / Markdown / HTML / BBCode）、本地/远程删除区分确认，以及基于通用 `UsageMetric` 模型的按需用量展示。
+- **原生体验**：Shadow DOM 样式隔离、明暗主题自适应、移动端适配、简体中文/英文双语界面。
 
 ## 支持的 Trilium 版本
 
@@ -27,95 +23,98 @@
 | TriliumNext | **v0.108.0** |
 | 数据库版本 | `242` |
 | 同步协议版本 | `41` |
-| 支持客户端 | 桌面客户端及 Web 客户端（适配移动端浏览器） |
+| ImageHost 数据 Schema | `v2`（自动兼容迁移 v0.1.0 / v0.1.1 的 `v1` 数据） |
+| 支持客户端 | 桌面端及 Web 端（适配移动端浏览器） |
 
-运行本插件需要目标 Trilium 实例启用后端脚本执行能力。
+运行本插件需要启用 Trilium 后端脚本执行能力。
 
 ## 架构说明
 
 ```text
 src/
-├── core/            # 公共数据模型、ImageHostProvider 接口、Registry、前后端桥接契约
+├── core/            # 公共数据模型、ImageHostProvider 接口、Registry、Bridge、SemVer/Release 工具
 ├── application/     # 上传队列、图片魔数检测与预处理、上传编排、多格式链接生成
 ├── providers/
-│   └── cloudinary/  # Cloudinary Provider（配置 Schema/校验、浏览器直传客户端、后端签名与管理接口）
-├── infrastructure/  # Trilium API 封装、分片笔记持久化、环境变量 CredentialStore
-├── frontend/        # 基于 Preact + Shadow DOM 的前端界面（Upload / Gallery / Usage / Settings）
-└── backend/         # 后端白名单动作分发器与事务写入
+│   └── cloudinary/  # Cloudinary Provider（Schema 校验、XHR 直传与失败恢复、后端签名与管理接口）
+├── infrastructure/  # Trilium 桥接、Label 单一数据源持久化、v1->v2 迁移、应用内升级引擎、凭证与指纹
+├── frontend/        # Preact + Shadow DOM 前端界面（Upload / Gallery / Usage / Settings + 升级向导）
+└── backend/         # 后端白名单动作分发器、事务写入与 GitHub Releases 检查
 ```
 
-导入 Trilium 后的笔记树将运行代码与用户数据分离：
+导入 Trilium 后的笔记树结构（`v0.2.0`，Schema `v2`）：
 
 ```text
-ImageHost
-├── Dashboard          （Render Note，通过 ~renderNote 关联 HTML）
-├── Runtime
-│   └── HTML           （code/html 宿主容器）
-│       └── Frontend   （code/js 前端自包含脚本）
-│           └── ImageHostService（code/js 后端自包含脚本，通过 ~imageHostData 关联 Data）
-└── Data               （#imageHostSchema=1）
-    ├── Settings       （#imageHostRole=settings，偏好设置 JSON）
-    ├── Instances      （#imageHostRole=instances，每个图床实例单独存为一条子数据笔记）
-    └── History        （#imageHostRole=history，每条上传历史单独存为一条子数据笔记）
+ImageHost                    (#imageHostApp=trilium-imagehost #imageHostVersion=0.2.0 #imageHostRole=app)
+├── Dashboard                （Render Note -> ~renderNote -> HTML，#imageHostRole=dashboard）
+├── Runtime                  （#imageHostVersion=0.2.0 #imageHostRole=runtime）
+│   └── HTML                 （code/html，#imageHostRole=html）
+│       └── Frontend         （code/js 前端，#imageHostVersion=0.2.0 #imageHostRole=frontend）
+│           └── ImageHostService（code/js 后端 -> ~imageHostData -> Data，#imageHostRole=backend）
+└── Data                     （#imageHostApp=trilium-imagehost #imageHostRole=data #imageHostSchema=2）
+    ├── Settings             （#imageHostRole=settings，仅存应用级偏好与默认实例）
+    ├── Instances            （#imageHostRole=instances）
+    │   ├── Cloudinary Personal  （#imageHostId=<UUID> #provider=cloudinary #cloud=... #apiKey=... #apiSecret=...）
+    │   └── Cloudinary Backup    （#imageHostId=<UUID> #provider=cloudinary #cloud=... #apiKey=... #credential=BACKUP）
+    └── History              （#imageHostRole=history，每条上传历史独立一条子数据笔记）
 ```
 
-- **后端签名 + 浏览器直传**：上传 Cloudinary 时，仅由 Trilium 后端校验参数并生成签名，图片二进制由浏览器直接通过 `XMLHttpRequest` 上传至 Cloudinary，不经 Trilium 服务端中转，也不写入 Trilium 附件。
-- **分片持久化与并发保护**：实例与历史元数据均独立存储为子数据笔记（只存元数据，不存图片二进制），配合标签索引、`revision` 乐观锁及 `api.transactional(...)` 同步事务，避免单 JSON 笔记无限膨胀和并发覆盖。
+## 首次安装（ZIP 导入）
 
-## ZIP 下载及安装方法
-
-1. 从 GitHub Releases 下载 `trilium-imagehost-v0.1.0.zip`（可选下载对应的 `.sha256` 文件校验完整性），或在本地运行 `pnpm package` 生成。
-2. 在 TriliumNext v0.108.0 中，右键点击目标父笔记（例如根笔记 `root`），选择 **导入到笔记（Import into note）**。
-3. 选择 `trilium-imagehost-v0.1.0.zip`。
-4. **重要**：取消勾选 **安全导入（Safe import）**，以确保前后端脚本及 `~renderNote`、`~imageHostData` 关系正常导入。
-5. 点击打开 **ImageHost → Dashboard** 即可使用。
+1. 从 GitHub Releases 下载 `trilium-imagehost-v0.2.0.zip`（可选校验 `trilium-imagehost-v0.2.0.zip.sha256`），或在本地运行 `pnpm package` 构建。
+2. 在 TriliumNext v0.108.0 中右键点击目标父笔记（如 `root`），选择 **导入到笔记（Import into note）**。
+3. 选择 `trilium-imagehost-v0.2.0.zip`，并**取消勾选 安全导入（Safe import）**，以确保前后端脚本与关系正确导入。
+4. 启用后端脚本（见下节），随后打开 **ImageHost → Dashboard**。
 
 ## 后端脚本启用说明
 
-出于安全考虑，TriliumNext v0.108.0 **默认关闭后端脚本执行**。本插件依赖后端脚本运行 `ImageHostService`，用于读取环境变量凭证、生成上传签名、调用远程管理 API 以及持久化数据笔记：
+出于安全考虑，TriliumNext v0.108.0 **默认关闭后端脚本执行**：
 
-1. 在 TriliumNext（桌面端或 Web 端）中打开 **选项 → 安全（Options → Security）**。
-2. 开启 **后端脚本执行（Backend scripting）**（如果你先打开了 **ImageHost → Dashboard**，Trilium 也会弹出提示条并提供 **打开安全设置** 的快捷入口）。
-   - 对于无头服务端或 Docker 部署，也可以直接在数据目录的 `config.ini` 中配置：
-     ```ini
-     [Security]
-     backendScriptingEnabled=true
-     ```
-3. 确保导入 ZIP 时取消勾选了 **安全导入（Safe import）**，随后重新打开或刷新 **ImageHost → Dashboard** 即可加载。
+1. 在 TriliumNext（桌面端或 Web 端）中打开 **选项 → 安全（Options → Security）**，开启 **后端脚本执行（Backend scripting）**。
+2. 无头服务端 / Docker 部署也可直接在数据目录 `TRILIUM_DATA_DIR/config.ini` 中配置：
+   ```ini
+   [Security]
+   backendScriptingEnabled=true
+   ```
+3. 刷新或重新打开 **ImageHost → Dashboard**。
 
-## Cloudinary 免费账号配置
+## Hashtag（`#标签`）实例配置方式
 
-1. 前往 [cloudinary.com](https://cloudinary.com/) 注册免费账号。
-2. 登录 Cloudinary 控制台，进入 **Dashboard / Programmable Media → API Keys** 页面，获取 **Cloud Name**、**API Key** 与 **API Secret**。
-3. 使用以下**任意一种方式**完成配置（两种方式**双向同步**）：
-   - **方式 A：直接在 Trilium 笔记属性栏添加 `#标签`（最快）**
-     在 **`ImageHost → Data → Settings`**（推荐，升级时自动保留）或 **`ImageHost`** 根笔记的属性栏中添加：
-     ```text
-     #provider=cloudinary #cloud=你的CloudName #apiKey=你的APIKey #apiSecret=你的APISecret #folder=trilium/images
-     ```
-     *（读取时同样兼容 `#cloudName` 和 `#key` 别名；`#folder` 与 `#instanceName` 为可选项。）*
-   - **方式 B：在插件 Settings 界面填表单**
-     打开 **ImageHost → Dashboard → 设置（Settings）→ 添加实例**，填入 Cloud 名称、API Key 与 API Secret（或留空 API Secret 并填凭证别名改走环境变量），点击 **保存实例**。主实例会自动把 `#provider`、`#cloud`、`#apiKey`、`#apiSecret`、`#folder`、`#credential` 同步写入 `Data/Settings` 笔记标签。
-4. 点击 **凭证状态（Credential）** 确认显示「凭证已配置」，再点 **测试连接（Test）** 验证 Cloudinary `ping` 接口。
+每个图床实例对应 **`ImageHost → Data → Instances`** 下的一条独立笔记：
 
-## API 凭证配置方法
+- **笔记标题** = 实例名称（例如 `Cloudinary Personal`）。
+- **笔记标签（Label）** = 唯一配置数据源：
+  ```text
+  #imageHostId=<UUID>
+  #provider=cloudinary
+  #cloud=你的CloudName
+  #apiKey=你的APIKey
+  #apiSecret=你的APISecret
+  #folder=trilium/images
+  ```
+  - `#folder`、`#credential` 为可选；读取时兼容 `#cloudName`（别名）与 `#key`（别名）。
+  - `Data/Settings` 仅保存应用级全局偏好（并发数、默认实例、压缩设置、链接格式、语言），不再混存图床配置。
+- **与 UI 保持双向一致**：
+  - 在插件 **设置** 页新增/编辑实例会直接创建或更新 `Data/Instances` 下的笔记标题与标签。
+  - 在 Trilium 中手动在 `Data/Instances` 下新建笔记并填写 `#provider=cloudinary #cloud=... #apiKey=... #apiSecret=...`，重新加载后会自动补全 `#imageHostId` 并绑定账号身份。
+  - 直接在 Trilium 属性栏删除某个标签会立即生效，不会回退读取 JSON 中的旧值。
+  - **Clone 与复制注意**：Trilium 的 Clone 共享同一个 `noteId`，会自动去重视为同一实例；若手动复制笔记导致两条不同笔记拥有相同的 `#imageHostId`，应用会明确报错并阻断使用，修改其中一条的 `#imageHostId` 为新 UUID 即可恢复。
+  - **账号身份保护**：手动修改已有实例的 `#cloud` 等身份字段会被拦截，禁止复用旧历史或误删旧账号资源，UI 会提示一键恢复原身份或新建实例；同账号轮换 `#apiKey` / `#apiSecret` 正常放行。
+  - 单个实例配置无效时仅在该实例卡片上展示具体错误，不影响其他正常实例与页面使用。
 
-后端按以下优先级解析 API Secret（且**绝不**将 Secret 值返回给前端 DOM 或上传历史）：
+## 凭证配置（`#apiSecret` 与环境变量回退）
 
-1. **优先读取笔记标签 `#apiSecret=<密钥>`**：挂在 `Data/Settings`（或 `ImageHost` 根笔记，以及 `Data/Instances` 下的额外实例子笔记）上，随 Trilium 同步自动生效，免配环境变量。
-   > **安全提示**：普通 Trilium 笔记的标签会保存在 Trilium 同步数据库中。如果希望密钥完全不进入同步笔记库，可不写 `#apiSecret`，改用下方的环境变量方案。
-2. **回退读取后端环境变量 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>`**：未设置 `#apiSecret` 且配置了 `#credential=<ALIAS>` 时自动回退：
+凭证严格限定在**当前实例自身**范围内解析（已彻底移除跨笔记、跨实例回退）：
 
-```text
-TRILIUM_IMAGEHOST_SECRET_<ALIAS>
-```
+1. **优先读取当前实例笔记的 `#apiSecret=<密钥>` 标签**：
+   - 可在 **设置 → 添加/编辑实例** 中通过密码框设置，也可直接在 Trilium 属性栏填写。
+   - 编辑已有实例时支持三种操作：**保留**（留空）、**替换**（输入新值）以及勾选 **清除已保存的 `#apiSecret`**（删除该标签并允许回退到环境变量）。
+   - 后端接口、前端 DOM、历史记录及异常日志均绝不返回 Secret 明文。
+   - **安全提示**：普通 Trilium 标签会保存在 Trilium 数据库中，并参与**同步、备份及导出**。如果不希望 API Secret 进入同步笔记库，请清除或留空 `#apiSecret`，改用下方的环境变量方案。
+2. **可选环境变量回退** `TRILIUM_IMAGEHOST_SECRET_<ALIAS>`（未配置 `#apiSecret` 且填写了 `#credential=<ALIAS>` 时生效）：
+   - `<ALIAS>` 须满足 `^[A-Z][A-Z0-9_]{0,39}$`（如 `PERSONAL` → `TRILIUM_IMAGEHOST_SECRET_PERSONAL`）。
+   - 桌面端与服务端拥有各自独立的后端运行环境，使用环境变量时需在两端分别配置。
 
-- `<ALIAS>` 须满足 `^[A-Z][A-Z0-9_]{0,39}$`（例如别名为 `PERSONAL` 时，后端读取 `TRILIUM_IMAGEHOST_SECRET_PERSONAL`；备用账号可设为 `BACKUP`，对应 `TRILIUM_IMAGEHOST_SECRET_BACKUP`）。
-- **桌面端与服务端拥有独立的后端运行环境**：若不使用 `#apiSecret` 标签而改用环境变量，需在桌面端与服务端**两边各自的运行环境**中分别配置对应的环境变量。
-
-### Docker 环境变量配置示例
-
-`docker-compose.yml`：
+### Docker 环境变量示例
 
 ```yaml
 services:
@@ -127,150 +126,79 @@ services:
       - ./trilium-data:/home/node/trilium-data
     environment:
       - TRILIUM_IMAGEHOST_SECRET_PERSONAL=你的Cloudinary_API_Secret
-      - TRILIUM_IMAGEHOST_SECRET_BACKUP=你的备用Cloudinary_API_Secret
 ```
 
-修改环境变量后请重建/重启容器使其生效。
+### 桌面端环境变量示例
 
-### 桌面端凭证配置方法
+配置环境变量后需**完全退出并重启 Trilium 桌面端**：
 
-配置环境变量后，请**完全退出并重新启动 Trilium 桌面端**，以确保 Electron 主进程及后端脚本进程继承新变量。
-
-- **Windows（PowerShell，永久用户环境变量）**：
+- **Windows（PowerShell）**：
   ```powershell
   [Environment]::SetEnvironmentVariable("TRILIUM_IMAGEHOST_SECRET_PERSONAL", "你的Cloudinary_API_Secret", "User")
   ```
-  或仅在当前终端会话中临时启动：
-  ```powershell
-  $env:TRILIUM_IMAGEHOST_SECRET_PERSONAL="你的Cloudinary_API_Secret"
-  & "$env:LOCALAPPDATA\trilium\trilium.exe"
-  ```
-- **macOS**：
-  在启动 Trilium 前设置（持久化可写入 LaunchAgent plist）：
-  ```bash
-  launchctl setenv TRILIUM_IMAGEHOST_SECRET_PERSONAL "你的Cloudinary_API_Secret"
-  ```
-- **Linux**：
-  在 `~/.profile`、`~/.config/environment.d/trilium-imagehost.conf` 中导出，或通过启动命令传入：
-  ```bash
-  TRILIUM_IMAGEHOST_SECRET_PERSONAL="你的Cloudinary_API_Secret" trilium
-  ```
+- **macOS**：`launchctl setenv TRILIUM_IMAGEHOST_SECRET_PERSONAL "你的Cloudinary_API_Secret"`
+- **Linux**：在 `~/.profile` 或 `~/.config/environment.d/trilium-imagehost.conf` 中导出。
 
-## 应用升级及数据保留方法
+## 从 v0.1.0 / v0.1.1 升级（应用内升级向导）
 
-TriliumNext v0.108.0 导入 ZIP 时会**重新映射所有笔记 ID**，因此重复导入新版 ZIP **不会**原地覆盖旧版，而是会创建一棵新的 `ImageHost` 笔记子树。升级并保留全部已有配置与历史记录的步骤如下：
+v0.2.0 起内置应用内升级向导，**无需再手动修改 Relation 或移动 Data 笔记**。同一个 Release ZIP 同时支持首次安装与升级：
 
-1. **备份数据库**（建议每次升级前先备份 Trilium 数据目录）。
-2. 将新版本 `trilium-imagehost-vX.Y.Z.zip` 导入到 Trilium（取消勾选 **安全导入**），此时会生成一棵新的 `ImageHost` 笔记树。
-3. 打开**新版**子树下的 `ImageHost → Runtime → HTML → Frontend → ImageHostService` 笔记，将其 **`~imageHostData`** 关系的目标修改为指向**旧版** `ImageHost → Data` 笔记。
-4. 将**旧版** `Data` 笔记移动到**新版** `ImageHost` 下（或保留在原位置），删除新版自带的空白 `Data` 笔记。
-5. 打开**新版** `ImageHost → Dashboard`，确认原有实例、偏好设置及图片库历史记录均完整显示。
-6. 确认 `Data` 已安全移出且新版运行正常后，再删除**旧版** `ImageHost` 笔记子树。
+1. 下载新版 `trilium-imagehost-v0.2.0.zip`（也可以在 **设置 → 版本信息与检查更新** 中点击检查更新直接跳转下载）。
+2. 在 Trilium 中导入新版 ZIP（取消勾选 **安全导入**），Trilium 会在笔记树中生成一棵临时的新版 `ImageHost` 子树。
+3. 打开新版 **Dashboard**，插件会自动识别已有旧版安装（v0.1.0 / v0.1.1），提示打开 **设置 → 应用升级向导**。
+4. 在升级向导中选择需要升级的旧安装，确认版本号与 Schema 迁移信息（`v1 → v2`），确认当前无进行中的上传任务后点击 **执行原地升级**。
+5. 升级向导会在单一事务内完成：
+   - 在旧安装下创建升级备份（旧版 `HTML`/`Frontend`/`ImageHostService` 以不可执行的 `text/plain` 备份保存，备份清单不复制明文 Secret）。
+   - 自动迁移所有旧版数据源（v0.1.0 JSON 实例、`Data/Settings` 标签、`ImageHost` 根笔记标签及 JSON+标签混合笔记）为 `Data/Instances` 下的统一 Label 实例笔记，完整保留原 UUID、默认实例、归档状态、上传历史、去重记录与偏好；多来源账号冲突时隔离迁移绝不混用凭证。
+   - 原地更新旧安装的 Runtime 脚本并打上 v0.2.0 稳定标识，保留原 `Dashboard` 笔记 ID 与 `Data` 子树。
+   - 自动校验脚本内容、笔记关系与 Schema v2 可读性。
+6. 升级完成后，**重新打开原有安装的 Dashboard 笔记** 即可使用 v0.2.0。
+7. 确认升级无误后，可在升级完成卡片中点击 **清理当前临时导入的新版子树**（需用户二次确认；不会删除已升级的旧安装和任何备份）。
 
-> 数据笔记带有 `schema: 1` 版本标识。如未来版本升级数据结构，后端会显式校验 schema 版本，避免静默损坏历史数据。
+### 备份与回滚
 
-## 本地开发及构建方法
+- 每次升级前都会在目标安装下自动保留 `Upgrade Backup (...)` 备份笔记，且升级不会自动删除旧备份。
+- 如需回退，打开 **设置 → 应用升级向导 → 升级备份与回滚** 并点击 **回滚**。回滚会在事务内恢复旧版 Runtime 脚本、将迁移走的 `#apiSecret` 原路迁回原笔记、恢复旧版 Settings 与实例快照，并将 `#imageHostSchema` 恢复为 `1`，避免旧版代码读取不兼容的新 Schema。
+- 升级向导默认禁止自动降级。
+
+## 本地开发及构建
 
 环境要求：Node.js LTS（`>=22.12`）与 `pnpm`。
 
 ```bash
 pnpm install        # 安装依赖
-pnpm dev            # 启动本地 UI 调试服务 http://127.0.0.1:4173（使用 Mock Bridge 与 Mock Provider）
+pnpm dev            # 本地 UI 调试 http://127.0.0.1:4173（使用 Mock Bridge 与 Mock Provider）
 pnpm typecheck      # TypeScript 严格类型检查
-pnpm test           # 运行核心单元测试（Registry、签名、队列、用量转换、持久化）
+pnpm test           # 运行核心单元测试（迁移、Label、身份保护、升级回滚、上传恢复、SemVer）
 pnpm build          # 构建自包含的 dist/frontend.js 与 dist/backend.js
-pnpm package        # 构建并生成 release/trilium-imagehost-v<version>.zip 及 .sha256
-pnpm verify         # 校验 ZIP 元数据、笔记关系、哈希值及无凭证泄露
+pnpm package        # 生成 release/trilium-imagehost-v<version>.zip 与 .sha256
+pnpm verify         # 校验 ZIP 元数据、应用/Schema 标识、关系、哈希值及无凭证泄露
 ```
 
-本地调试代码（`dev/`）不会进入 `dist/` 和最终安装 ZIP。
+## 发布新版本
 
-## 发布新版本的方法
-
-1. 修改 `package.json` 中的 `"version"`（例如 `0.2.0`）。
-2. 提交变更并推送与版本号一致的 Git Tag：
+1. 更新 `package.json` 中的 `"version"`（例如 `0.2.1`）。
+2. 提交变更并推送对应 Git Tag：
    ```bash
-   git tag v0.2.0
-   git push origin main --tags
+   git tag v0.2.1
+   git push origin main v0.2.1
    ```
-3. GitHub Actions 的 `Release` 工作流会自动执行完整 `CI` 检查、校验 Tag 与 `package.json` 及 `HEAD` 一致性、校验 SHA-256，并创建或更新对应 GitHub Release，附带：
-   - `trilium-imagehost-v0.2.0.zip`
-   - `trilium-imagehost-v0.2.0.zip.sha256`
-   - 自动生成的 Release Notes
-4. 手动通过 `workflow_dispatch` 触发时，若未填写 `version` 输入项则仅构建并上传 Artifact，不会发布 Release。整个 CI / Release 过程无需任何真实 Cloudinary 凭证。
+3. GitHub Actions 的 `Release` 工作流会执行完整 CI 校验、核对 Tag 与 `package.json`/`HEAD` 一致性并发布 GitHub Release（附带 ZIP 与 `.sha256`）。
 
 ## 新增 Provider 开发指南
 
-本项目采用静态 Provider Registry 注册，新增图床只需三步：
+本项目采用静态 Provider Registry：
 
-1. 定义 `Definition`（标识、名称、能力声明 `capabilities`、配置表单 `fields` Schema 及校验函数 `validate`）。
-2. 实现前端 `ImageHostProvider`（可按需采用浏览器直传、后端签名直传或后端中转上传）以及对应的后端处理函数。
-3. 在 `src/frontend/entry.ts`（`new Registry(...)`）与 `src/backend/service.ts`（`providers` 映射表）中注册新 Provider。
+1. 定义 `Definition`（含 `id`、`name`、`capabilities`、`fields` Schema — 支持 `optional`、`identity`、`secret`、`aliases` — 及 `validate`）。
+2. 实现前端 `ImageHostProvider` 与后端处理方法（`credential`、`test`、`sign`、`recover`、`verify`、`list`、`remove`、`usage`）。
+3. 在 `src/frontend/entry.ts` 与 `src/backend/service.ts` 注册即可。
 
-### 最小示例
-
-```ts
-// src/providers/example/definition.ts
-import type { Config, Definition, Field } from "../../core/models"
-
-const fields: Field[] = [
-  { key: "endpoint", label: ["Endpoint", "接口地址"], pattern: "https://[a-zA-Z0-9.-]+(?:/.*)?", identity: true },
-  { key: "credential", label: ["Credential alias", "凭证别名"], pattern: "[A-Z][A-Z0-9_]{0,39}", placeholder: "EXAMPLE" }
-]
-
-export const exampleDefinition: Definition = {
-  id: "example",
-  name: "Example Host",
-  fields,
-  capabilities: {
-    upload: true,
-    delete: false,         // 不支持的能力会在 UI 中自动隐藏或提示
-    list: false,
-    usage: true,           // 可选：无用量接口时设为 false
-    uploadProgress: true,
-    cancellation: true
-  },
-  validate(config: Config) {
-    for (const f of fields) {
-      const value = config[f.key] ?? ""
-      if (!new RegExp(`^(?:${f.pattern})$`).test(value)) throw Error(`Invalid ${f.label[0]}`)
-    }
-  }
-}
-```
-
-```ts
-// src/providers/example/client.ts
-import type { ImageHostProvider, UsageMetric } from "../../core/models"
-import type { Bridge } from "../../core/bridge"
-import { exampleDefinition } from "./definition"
-
-export function exampleProvider(call: Bridge): ImageHostProvider {
-  return {
-    ...exampleDefinition,
-    test: instance => call("test", instance.id),
-    parseResult(_instance, raw) {
-      const r = raw as { id: string; url: string; width: number; height: number; bytes: number; mime: string }
-      return { remoteId: r.id, url: r.url, width: r.width, height: r.height, bytes: r.bytes, mime: r.mime, metadata: { id: r.id } }
-    },
-    async upload(instance, input) {
-      const ticket = await call("sign", { instanceId: instance.id, id: input.id })
-      // 使用 XMLHttpRequest 上传（回调 input.progress 并响应 input.signal 取消），
-      // 随后调用 this.parseResult(instance, response) 返回标准化 Asset。
-      void ticket
-      throw Error("Implement transport here")
-    },
-    usage: (instance): Promise<UsageMetric[]> => call("usage", instance.id)
-  }
-}
-```
-
-只要 Provider 的 `usage()` 返回标准 `UsageMetric[]`（`{ id, label, used, limit?, unit, resetAt?, description? }`），**用量（Usage）** 页面即可自动渲染对应的额度卡片与进度条。
+上传失败恢复逻辑（如断网后向管理 API 查证远程资产）应封装在具体 Provider 内，公共上传队列保持与具体图床解耦。
 
 ## 已知限制
 
-- **v0.1.0 仅内置 Cloudinary**：第一期仅实现了 Cloudinary Provider，其他图床可按上述指南扩展。
-- **标签 `#apiSecret` 与环境变量权衡**：在普通 Trilium 笔记上配置 `#apiSecret` 会随笔记库同步（后端不会回传给前端页面）；如需严格避免密钥落盘到同步库，请留空 `#apiSecret` 并改用 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>` 环境变量（桌面端与服务端需分别配置）。
-- **前端 SHA-256 去重依赖安全上下文**：浏览器 `crypto.subtle.digest` 仅在 HTTPS、`localhost` 或 Trilium 桌面端（`trilium-app://`）下可用；纯 HTTP 局域网部署的 Web 端如需使用去重请启用 HTTPS，否则关闭去重选项。
-- **ZIP 导入不支持自动原地升级**：受限于 Trilium v0.108.0 导入时重映射笔记 ID 的机制，升级需按上述步骤重新关联原 `Data` 子树。
-- **默认禁止 SVG 上传**：由于 SVG 可能包含可执行脚本，当前默认拦截 SVG 文件。
+- **v0.2.0 仅内置 Cloudinary**：暂未内置其他图床，可按上述指南扩展。
+- **仅支持手动检查更新与下载**：版本检查通过 GitHub Releases API 按需查询并提供下载链接，不会自动下载或执行远程代码。
+- **普通 Label 会参与同步与备份**：通过 `#apiSecret` 保存的密钥会随 Trilium 数据库同步、备份与导出；如需彻底隔离密钥，请改用环境变量 `TRILIUM_IMAGEHOST_SECRET_<ALIAS>`。
+- **前端 SHA-256 去重依赖安全上下文**：仅在 HTTPS、`localhost` 或 Trilium 桌面端（`trilium-app://`）可用。
+- **默认禁止 SVG 上传**：避免潜在主动脚本风险。

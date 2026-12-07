@@ -1,12 +1,67 @@
 export type Localized = readonly [en: string, zh: string]
 export type Config = Record<string, string>
+export type InstanceIssueCode = "INVALID_CONFIG" | "UNKNOWN_PROVIDER" | "IDENTITY_MISMATCH" | "DUPLICATE_ID" | "MISSING_ID"
+export interface InstanceIssue {
+  code: InstanceIssueCode
+  message: string
+  expectedIdentity?: Config
+  actualIdentity?: Config
+}
 export interface Instance {
   id: string
+  noteId?: string
   providerId: string
   name: string
   config: Config
   archived: boolean
   revision: number
+  fingerprint?: string
+  hasSecret?: boolean
+  issues?: InstanceIssue[]
+}
+export interface UpgradeCandidate {
+  rootNoteId: string
+  rootTitle: string
+  dashboardNoteId: string
+  runtimeNoteId: string
+  dataNoteId: string
+  appVersion: string
+  schemaVersion: number
+  instanceCount: number
+  historyCount: number
+  canUpgrade: boolean
+  reason?: string
+}
+export interface BackupInfo {
+  noteId: string
+  title: string
+  fromVersion: string
+  fromSchema: number
+  createdAt: string
+  targetRootNoteId: string
+}
+export interface UpgradeOverview {
+  currentAppVersion: string
+  currentSchemaVersion: number
+  currentRootNoteId: string
+  currentDashboardNoteId: string
+  currentDataNoteId: string
+  isFreshImport: boolean
+  candidates: UpgradeCandidate[]
+  backups: BackupInfo[]
+}
+export interface UpgradeResult {
+  targetRootNoteId: string
+  targetDashboardNoteId: string
+  targetDataNoteId: string
+  fromVersion: string
+  toVersion: string
+  fromSchema: number
+  toSchema: number
+  backupNoteId: string
+  migratedInstances: number
+  warnings: string[]
+  verified: boolean
 }
 export interface UsageMetric {
   id: string

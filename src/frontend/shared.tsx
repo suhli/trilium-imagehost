@@ -10,6 +10,9 @@ export interface Context {
   instances: Instance[]
   settings: Settings
   instance?: Instance
+  appVersion: string
+  schemaVersion: number
+  hasActiveUploads: boolean
   reload: ()=>Promise<void>
   notify: (message: string)=>void
   run: (fn: ()=>Promise<unknown>)=>void

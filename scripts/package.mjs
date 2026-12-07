@@ -3,8 +3,8 @@ import { readFile,mkdir,writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { zipSync,strToU8 } from "fflate"
 import { tree } from "../packaging/tree.mjs"
-import { archive,name } from "./paths.mjs"
-const root=tree(await readFile("dist/frontend.js","utf8"),await readFile("dist/backend.js","utf8"))
+import { archive,name,version } from "./paths.mjs"
+const root=tree(await readFile("dist/frontend.js","utf8"),await readFile("dist/backend.js","utf8"),version)
 const entries={}
 function visit(n,dir,path,index) {
   const type=n.type ?? "text"

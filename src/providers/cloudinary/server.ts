@@ -1,4 +1,4 @@
-import type { Config, Picture } from "../../core/models"
+import type { Asset, Config, Picture } from "../../core/models"
 import { parseAsset, usageMetrics } from "./definition"
 import { resolveSecret } from "../../infrastructure/credentials"
 function secret(config: Config, secrets?: Config) {
@@ -11,7 +11,7 @@ export async function signature(fields: Record<string,string>, key: string, alg:
   const hash = await crypto.subtle.digest(alg,new TextEncoder().encode(data))
   return Buffer.from(hash).toString("hex")
 }
-async function admin(config: Config, secrets: Config | undefined, path: string, params = new URLSearchParams(), method = "GET") {
+async function adminRaw(config: Config, secrets: Config | undefined, path: string, params = new URLSearchParams(), method = "GET") {
   const endpoint = new URL("https://api.cloudinary.com/v1_1/" + config.cloud + "/" + path)
   endpoint.search = params.toString()
   const auth = Buffer.from(config.apiKey + ":" + secret(config, secrets)).toString("base64")
@@ -19,15 +19,41 @@ async function admin(config: Config, secrets: Config | undefined, path: string, 
   try {
     res = await fetch(endpoint, { method, headers:{ Authorization:"Basic "+auth }, redirect:"error", signal:AbortSignal.timeout(25000) })
   } catch { throw Error("Management API connection failed") }
-  if (!res.ok) throw Error("Management API HTTP " + res.status)
-  return res.json()
+  let data: unknown = null
+  try { data = await res.json() } catch { data = null }
+  return { status: res.status, ok: res.ok, data }
 }
+async function admin(config: Config, secrets: Config | undefined, path: string, params = new URLSearchParams(), method = "GET") {
+  const res = await adminRaw(config, secrets, path, params, method)
+  if (!res.ok) throw Error("Management API HTTP " + res.status)
+  return res.data as Record<string, any>
+}
+export interface RecoverSpec { id: string; bytes: number; mime: string }
 export const server = {
   credential: (c: Config, secrets?: Config) => Boolean(resolveSecret(secrets?.apiSecret, c.credential)),
   async test(c: Config, secrets?: Config) { await admin(c, secrets, "ping") },
   async sign(c: Config, id: string, secrets?: Config) {
     const fields = { public_id:[c.folder,id].filter(Boolean).join("/"), overwrite:"false", timestamp:String(Math.floor(Date.now()/1000)), allowed_formats:"png,jpg,jpeg,webp,gif,avif,bmp" }
     return {...fields, api_key:c.apiKey, signature:await signature(fields,secret(c, secrets))}
+  },
+  async recover(c: Config, req: RecoverSpec, secrets?: Config): Promise<Asset | null> {
+    if (!Number.isSafeInteger(req.bytes) || req.bytes <= 0 || typeof req.mime !== "string" || !req.mime.startsWith("image/"))
+      throw Error("Invalid recovery metadata")
+    const expectedPublicId = [c.folder, req.id].filter(Boolean).join("/")
+    const encodedPath = expectedPublicId.split("/").map(encodeURIComponent).join("/")
+    const res = await adminRaw(c, secrets, "resources/image/upload/" + encodedPath)
+    if (res.status === 404) return null
+    if (!res.ok) throw Error("Management API HTTP " + res.status)
+    const asset = parseAsset(c, res.data, false)
+    if (asset.remoteId !== expectedPublicId || asset.bytes !== req.bytes || asset.mime !== req.mime) {
+      throw Error("Remote resource conflict: existing asset does not match upload task")
+    }
+    asset.metadata.signature = await signature(
+      { public_id: asset.remoteId, version: String(asset.metadata.version) },
+      secret(c, secrets),
+      "SHA-256"
+    )
+    return asset
   },
   async verify(c: Config, p: Picture, secrets?: Config) {
     const m = p.metadata
